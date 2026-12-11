@@ -12,7 +12,6 @@ import game.bible.user.state.game.GameRepository
 import game.bible.user.state.game.Guess
 import game.bible.user.state.read.Read
 import game.bible.user.state.read.ReadRepository
-import game.bible.user.state.review.GradingResult
 import game.bible.user.state.review.Review
 import game.bible.user.state.review.ReviewRepository
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -93,8 +92,7 @@ class StateService(
     /** Creates a review record against a given user */
     fun createReview(userId: Long, data: ReviewData): List<Review> {
         val user = userRepository.findById(userId).get()
-        val result = GradingResult(data.gradingResult.score, data.gradingResult.message)
-        val review = Review(data.passageKey, data.date, data.stars, data.summary, data.answers, result, user)
+        val review = data.toReview(user)
 
         reviewRepository.save(review)
         return reviewRepository.findAllByUserId(userId)
@@ -131,7 +129,7 @@ class StateService(
 
         val reviewKeys = reviewRepository.findAllByUserId(userId).map { it.passageKey }.toSet()
         val reviews = data.reviews.distinctBy { it.passageKey }.filter { it.passageKey !in reviewKeys }
-            .map { Review(it.passageKey, it.date, it.stars, it.summary, it.answers, GradingResult(it.gradingResult.score, it.gradingResult.message), user) }
+            .map { it.toReview(user) }
         reviewRepository.saveAll(reviews)
 
         log.info { "Synced [${syncedGames}] games, [${reads.size}] reads and [${reviews.size}] reviews for user [$userId]" }

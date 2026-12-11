@@ -13,6 +13,7 @@ import jakarta.persistence.FetchType.LAZY
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.OneToOne
+import jakarta.persistence.OrderColumn
 import jakarta.persistence.Table
 
 /**
@@ -26,6 +27,7 @@ class Review(
     val date: String = "",
     val stars: Int = 0,
 
+    /** The player's summary of the chapter */
     @Column(columnDefinition="TEXT")
     val summary: String = "",
 
@@ -33,6 +35,7 @@ class Review(
     @CollectionTable(name = "answer", joinColumns = [JoinColumn(name = "review_id")])
     val answers: List<String> = mutableListOf(),
 
+    /** Legacy: how a summary was scored before key points */
     @OneToOne(cascade = [ALL], orphanRemoval = true, fetch = LAZY)
     @JoinColumn(name = "grade_id", referencedColumnName = "id")
     val gradingResult: GradingResult = GradingResult(0, ""),
@@ -40,6 +43,20 @@ class Review(
     @ManyToOne
     @JoinColumn(name = "user_id", referencedColumnName = "id")
     @JsonBackReference("app_user_review")
-    var user: User? = null
+    var user: User? = null,
+
+    /** The chapter's events, in the order the player put them */
+    @ElementCollection(targetClass = String::class, fetch = EAGER)
+    @CollectionTable(name = "review_ordering", joinColumns = [JoinColumn(name = "review_id")])
+    @OrderColumn(name = "position")
+    @Column(name = "event", columnDefinition = "TEXT")
+    val ordering: List<String> = mutableListOf(),
+
+    /** Which of the study's key points the summary covered, as positions from 0 */
+    @ElementCollection(targetClass = Int::class, fetch = EAGER)
+    @CollectionTable(name = "review_point", joinColumns = [JoinColumn(name = "review_id")])
+    @OrderColumn(name = "position")
+    @Column(name = "point")
+    val pointsCovered: List<Int> = mutableListOf()
 
 ) : BaseEntity()

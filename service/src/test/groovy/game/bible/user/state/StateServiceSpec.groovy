@@ -5,6 +5,8 @@ import game.bible.user.UserRepository
 import game.bible.user.state.data.GameData
 import game.bible.user.state.data.GradingResultData
 import game.bible.user.state.data.GuessData
+import game.bible.user.User
+import game.bible.user.state.data.ReadData
 import game.bible.user.state.data.ReviewData
 import game.bible.user.state.data.SyncData
 import game.bible.user.state.game.Game
@@ -236,13 +238,13 @@ class StateServiceSpec extends Specification implements StateTrait {
     def "should only sync reads and reviews for passages the user doesn't have"() {
         given:
         def newRead = new ReadData('other-key', 'book', 'chapter', 'verse-start', 'verse-end')
-        def review = new ReviewData('passage-key', 'date', 3, 'summary', ['answer'], new GradingResultData(3, 'message'))
+        def review = new ReviewData('passage-key', 'date', 3, ['answer'], ['b', 'a'], null, null, null)
 
         and:
         1 * userRepo.findById(userId) >> Optional.of(user)
         1 * gameRepo.findAllByUserId(userId) >> []
         1 * readRepo.findAllByUserId(userId) >> [read]
-        1 * reviewRepository.findAllByUserId(userId) >> [new Review('passage-key', 'date', 3, 'summary', ['answer'], new GradingResult(3, 'message'), user)]
+        1 * reviewRepository.findAllByUserId(userId) >> [new Review('passage-key', 'date', 3, 'summary', ['answer'], new GradingResult(3, 'message'), user, [], [])]
 
         when:
         def result = service.sync(userId, new SyncData([], [readData, newRead, newRead], [review]))
@@ -252,6 +254,34 @@ class StateServiceSpec extends Specification implements StateTrait {
         1 * reviewRepository.saveAll([])
         result.reads == 1
         result.reviews == 0
+    }
+
+    def "should store the order a player put the events in, and the key points their summary covered"() {
+        given:
+        def user = new User()
+        def data = new ReviewData('Genesis1', 'date', 5, ['a', 'b'], ['Light is made', 'The sky is made'], 'God makes everything in six days', [0, 2], null)
+
+        when:
+        def review = data.toReview(user)
+
+        then:
+        review.ordering == ['Light is made', 'The sky is made']
+        review.summary == 'God makes everything in six days'
+        review.pointsCovered == [0, 2]
+        review.gradingResult.score == 0
+        review.user == user
+    }
+
+    def "should still store a review scored the old way, before key points"() {
+        when:
+        def review = new ReviewData('Genesis1', 'date', 4, ['a'], null, 'A summary', null, new GradingResultData(72, 'Good')).toReview(new User())
+
+        then:
+        review.ordering == []
+        review.pointsCovered == []
+        review.summary == 'A summary'
+        review.gradingResult.score == 72
+        review.gradingResult.message == 'Good'
     }
 
 }
