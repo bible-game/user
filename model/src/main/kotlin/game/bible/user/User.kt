@@ -1,5 +1,6 @@
 package game.bible.user
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonManagedReference
 import game.bible.common.model.BaseEntity
 import game.bible.user.state.game.Game
@@ -8,7 +9,6 @@ import game.bible.user.state.review.Review
 import jakarta.persistence.CascadeType
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
-import jakarta.persistence.FetchType.EAGER
 import jakarta.persistence.OneToMany
 import jakarta.persistence.Table
 import java.sql.Timestamp
@@ -21,19 +21,19 @@ import java.sql.Timestamp
 @Table(name = "app_user")
 data class User(
     val email: String = "",
+    @get:JsonIgnore
     val password: String = "",
     val firstname: String = "",
     val lastname: String = "",
     val church: String = "",
 
-    // State
-    @OneToMany(mappedBy = "user", cascade = [CascadeType.ALL], fetch = EAGER)
+    @OneToMany(mappedBy = "user", cascade = [CascadeType.ALL])
     @JsonManagedReference("app_user_game")
     val games: MutableList<Game> = mutableListOf(),
-    @OneToMany(mappedBy = "user", cascade = [CascadeType.ALL], fetch = EAGER)
+    @OneToMany(mappedBy = "user", cascade = [CascadeType.ALL])
     @JsonManagedReference("app_user_read")
     val reads: MutableList<Read> = mutableListOf(),
-    @OneToMany(mappedBy = "user", cascade = [CascadeType.ALL], fetch = EAGER)
+    @OneToMany(mappedBy = "user", cascade = [CascadeType.ALL])
     @JsonManagedReference("app_user_review")
     val reviews: MutableList<Review> = mutableListOf()
 

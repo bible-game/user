@@ -4,9 +4,10 @@ on:
     branches: [ main ]
   workflow_dispatch:
 jobs:
-#  test:
-#    name: test
-#    uses: ./.github/workflows/step-test.yml
+  test:
+    if: false
+    name: test
+    uses: ./.github/workflows/step-test.yml
   release:
 #    needs: test
     name: release
@@ -14,18 +15,9 @@ jobs:
       packages: write
       contents: write
     uses: ./.github/workflows/step-release.yml
-  merge:
+  bump:
     needs: release
-    name: merge
+    name: bump
     permissions:
       contents: write
-    uses: ./.github/workflows/step-merge.yml
-#  deploy:
-#    needs: merge
-#    name: deploy
-#    permissions:
-#      packages: write
-#      contents: write
-#    env:
-#      environment: prod
-#    uses: ./.github/workflows/step-deploy.yml
+    uses: ./.github/workflows/step-bump.yml
