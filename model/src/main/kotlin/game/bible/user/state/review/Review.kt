@@ -53,10 +53,19 @@ class Review(
     val ordering: List<String> = mutableListOf(),
 
     /** Which of the study's key points the summary covered, as positions from 0 */
-    @ElementCollection(targetClass = Int::class, fetch = EAGER)
+    // No targetClass: Int::class is Kotlin's primitive int, which Hibernate can't map; it reads Integer from the list
+    @ElementCollection(fetch = EAGER)
     @CollectionTable(name = "review_point", joinColumns = [JoinColumn(name = "review_id")])
     @OrderColumn(name = "position")
     @Column(name = "point")
-    val pointsCovered: List<Int> = mutableListOf()
+    val pointsCovered: List<Int> = mutableListOf(),
+
+    /** Which of the player's attempts at this chapter's study this is, from 1 */
+    @Column(columnDefinition = "INTEGER NOT NULL DEFAULT 1")
+    val attempt: Int = 1,
+
+    /** Which of the chapter's studies (from 1) the attempt was at, or 0 for its original from before 1.2.4 */
+    @Column(columnDefinition = "INTEGER NOT NULL DEFAULT 1")
+    val version: Int = 1
 
 ) : BaseEntity()
