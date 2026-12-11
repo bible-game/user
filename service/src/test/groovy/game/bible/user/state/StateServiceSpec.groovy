@@ -5,6 +5,7 @@ import game.bible.user.UserRepository
 import game.bible.user.state.data.GameData
 import game.bible.user.state.data.GradingResultData
 import game.bible.user.state.data.GuessData
+import game.bible.user.User
 import game.bible.user.state.data.ReadData
 import game.bible.user.state.data.ReviewData
 import game.bible.user.state.data.SyncData
@@ -253,13 +254,13 @@ class StateServiceSpec extends Specification implements StateTrait {
     def "should only sync reads and reviews for passages the user doesn't have"() {
         given:
         def newRead = new ReadData('other-key', 'book', 'chapter', 'verse-start', 'verse-end')
-        def review = new ReviewData('passage-key', 'date', 3, 'summary', ['answer'], new GradingResultData(3, 'message'))
+        def review = new ReviewData('passage-key', 'date', 3, ['answer'], ['b', 'a'], null, null, null, null, null)
 
         and:
         1 * userRepo.findById(userId) >> Optional.of(user)
         1 * gameRepo.findAllByUserId(userId) >> []
         1 * readRepo.findAllByUserId(userId) >> [read]
-        1 * reviewRepository.findAllByUserId(userId) >> [new Review('passage-key', 'date', 3, 'summary', ['answer'], new GradingResult(3, 'message'), user)]
+        1 * reviewRepository.findAllByUserId(userId) >> [new Review('passage-key', 'date', 3, 'summary', ['answer'], new GradingResult(3, 'message'), user, [], [], 1, 0)]
 
         when:
         def result = service.sync(userId, new SyncData([], [readData, newRead, newRead], [review]))
@@ -269,6 +270,90 @@ class StateServiceSpec extends Specification implements StateTrait {
         1 * reviewRepository.saveAll([])
         result.reads == 1
         result.reviews == 0
+    }
+
+    def "should sync a later attempt at a chapter the user already has, once"() {
+        given:
+        def retake = new ReviewData('passage-key', 'date', 5, ['answer'], ['a', 'b'], 'summary', [0], null, 2, 2)
+
+        and:
+        1 * userRepo.findById(userId) >> Optional.of(user)
+        1 * gameRepo.findAllByUserId(userId) >> []
+        1 * readRepo.findAllByUserId(userId) >> []
+        1 * reviewRepository.findAllByUserId(userId) >> [new Review('passage-key', 'date', 3, 'summary', ['answer'], new GradingResult(0, ''), user, [], [], 1, 1)]
+
+        when:
+        def result = service.sync(userId, new SyncData([], [], [retake, retake]))
+
+        then:
+        1 * reviewRepository.saveAll({ List<Review> r -> r.size() == 1 && r[0].attempt == 2 && r[0].version == 2 && r[0].stars == 5 })
+        result.reviews == 1
+    }
+
+    def "should take a review with no study version, from before 1.2.4, as one of the chapter's retired original"() {
+        given:
+        def old = new ReviewData('passage-key', 'date', 4, ['answer'], [], 'summary', [], null, null, null)
+
+        and:
+        1 * userRepo.findById(userId) >> Optional.of(user)
+        1 * gameRepo.findAllByUserId(userId) >> []
+        1 * readRepo.findAllByUserId(userId) >> []
+        1 * reviewRepository.findAllByUserId(userId) >> [new Review('passage-key', 'date', 3, 'summary', ['answer'], new GradingResult(0, ''), user, [], [], 1, 1)]
+
+        when:
+        def result = service.sync(userId, new SyncData([], [], [old]))
+
+        then:
+        1 * reviewRepository.saveAll({ List<Review> r -> r.size() == 1 && r[0].version == 0 && r[0].stars == 4 })
+        result.reviews == 1
+    }
+
+    def "should keep one review per study when two devices did the same one, the better, and none already held"() {
+        given:
+        def phone = new ReviewData('passage-key', 'date', 2, ['answer'], [], 'summary', [], null, 2, 2)
+        def laptop = new ReviewData('passage-key', 'date', 4, ['answer'], [], 'summary', [], null, 3, 2)
+        def held = new ReviewData('passage-key', 'date', 5, ['answer'], [], 'summary', [], null, 1, 1)
+
+        and:
+        1 * userRepo.findById(userId) >> Optional.of(user)
+        1 * gameRepo.findAllByUserId(userId) >> []
+        1 * readRepo.findAllByUserId(userId) >> []
+        1 * reviewRepository.findAllByUserId(userId) >> [new Review('passage-key', 'date', 3, 'summary', ['answer'], new GradingResult(0, ''), user, [], [], 1, 1)]
+
+        when:
+        def result = service.sync(userId, new SyncData([], [], [phone, laptop, held]))
+
+        then:
+        1 * reviewRepository.saveAll({ List<Review> r -> r.size() == 1 && r[0].version == 2 && r[0].stars == 4 })
+        result.reviews == 1
+    }
+
+    def "should store the order a player put the events in, and the key points their summary covered"() {
+        given:
+        def user = new User()
+        def data = new ReviewData('Genesis1', 'date', 5, ['a', 'b'], ['Light is made', 'The sky is made'], 'God makes everything in six days', [0, 2], null, null, null)
+
+        when:
+        def review = data.toReview(user)
+
+        then:
+        review.ordering == ['Light is made', 'The sky is made']
+        review.summary == 'God makes everything in six days'
+        review.pointsCovered == [0, 2]
+        review.gradingResult.score == 0
+        review.user == user
+    }
+
+    def "should still store a review scored the old way, before key points"() {
+        when:
+        def review = new ReviewData('Genesis1', 'date', 4, ['a'], null, 'A summary', null, new GradingResultData(72, 'Good'), null, null).toReview(new User())
+
+        then:
+        review.ordering == []
+        review.pointsCovered == []
+        review.summary == 'A summary'
+        review.gradingResult.score == 72
+        review.gradingResult.message == 'Good'
     }
 
 }

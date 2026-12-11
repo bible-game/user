@@ -12,7 +12,6 @@ import game.bible.user.state.game.GameRepository
 import game.bible.user.state.game.Guess
 import game.bible.user.state.read.Read
 import game.bible.user.state.read.ReadRepository
-import game.bible.user.state.review.GradingResult
 import game.bible.user.state.review.Review
 import game.bible.user.state.review.ReviewRepository
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -96,17 +95,18 @@ class StateService(
     /** Creates a review record against a given user */
     fun createReview(userId: Long, data: ReviewData): List<Review> {
         val user = userRepository.findById(userId).get()
-        val result = GradingResult(data.gradingResult.score, data.gradingResult.message)
-        val review = Review(data.passageKey, data.date, data.stars, data.summary, data.answers, result, user)
+        val existing = reviewRepository.findAllByUserId(userId)
+        // Each study is taken once: one already on the account (from another device) keeps its review
+        if (existing.any { it.passageKey == data.passageKey && it.version == data.studyVersion }) return existing
 
-        reviewRepository.save(review)
+        reviewRepository.save(data.toReview(user))
         return reviewRepository.findAllByUserId(userId)
     }
 
     /**
      * Merges browser state recorded while logged out into a user's persisted state.
      * A finished game on the server stands; otherwise the copy with more guesses wins. Stars are recalculated here
-     * rather than trusted. Reads and reviews are added for passages the user doesn't already have.
+     * rather than trusted. Reads are added for passages the user doesn't already have, and reviews for attempts.
      */
     @Transactional
     fun sync(userId: Long, data: SyncData): SyncResult {
@@ -132,9 +132,12 @@ class StateService(
             .map { Read(it.passageKey, it.book, it.chapter, it.verseStart, it.verseEnd, user) }
         readRepository.saveAll(reads)
 
-        val reviewKeys = reviewRepository.findAllByUserId(userId).map { it.passageKey }.toSet()
-        val reviews = data.reviews.distinctBy { it.passageKey }.filter { it.passageKey !in reviewKeys }
-            .map { Review(it.passageKey, it.date, it.stars, it.summary, it.answers, GradingResult(it.gradingResult.score, it.gradingResult.message), user) }
+        // A review is the attempt at one of a chapter's studies: a study already on the account keeps its review, and
+        // one done on two devices keeps the better
+        val reviewKeys = reviewRepository.findAllByUserId(userId).map { it.passageKey to it.version }.toSet()
+        val reviews = data.reviews.groupBy { it.passageKey to it.studyVersion }
+            .filterKeys { it !in reviewKeys }
+            .map { (_, same) -> same.maxBy { it.stars }.toReview(user) }
         reviewRepository.saveAll(reviews)
 
         log.info { "Synced [${syncedGames}] games, [${reads.size}] reads and [${reviews.size}] reviews for user [$userId]" }
