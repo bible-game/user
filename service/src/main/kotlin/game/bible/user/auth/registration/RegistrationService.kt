@@ -6,8 +6,6 @@ import game.bible.user.UserRepository
 import game.bible.user.state.game.Game
 import game.bible.user.state.game.Guess
 import game.bible.user.state.read.Read
-import game.bible.user.state.review.GradingResult
-import game.bible.user.state.review.Review
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -61,7 +59,7 @@ class RegistrationService(
         )
         user.games.addAll(data.games.map { g -> Game(g.passageId, g.guesses.first().passageBook, g.guesses.first().passageChapter, g.playing, g.stars, g.guesses.map { Guess(it.distance, it.percentage, it.book, it.chapter) } as MutableList, user) })
         user.reads.addAll(data.reads.map { Read(it.passageKey, it.book, it.chapter, it.verseStart, it.verseEnd, user) })
-        user.reviews.addAll(data.reviews.map { Review(it.passageKey, it.date, it.stars, it.summary, it.answers, GradingResult(it.gradingResult.score, it.gradingResult.message), user) })
+        user.reviews.addAll(data.reviews.map { it.toReview(user) })
 
         return repository.save(user)
     }

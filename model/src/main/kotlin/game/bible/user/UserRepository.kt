@@ -24,10 +24,11 @@ interface UserRepository : JpaRepository<User, Long> {
     @Query("SELECT u.passwordChangedAt FROM User u WHERE u.id = :id")
     fun findPasswordChangedAt(id: Long): Timestamp?
 
-    @Query("SELECT u.id, u.firstname, u.lastname, (SELECT COALESCE(sum(g.stars), 0) FROM Game g WHERE g.user.id = u.id), (SELECT COALESCE(SUM(r.stars), 0) FROM Review r WHERE r.user.id = u.id) FROM User u ORDER BY ((SELECT COALESCE(sum(g.stars), 0) FROM Game g WHERE g.user.id = u.id) + (SELECT COALESCE(SUM(r.stars), 0) FROM Review r WHERE r.user.id = u.id)) DESC")
+    // Study stars add up across a chapter's studies, each counted once: a review r counts unless another attempt b at the same study (chapter and version) beats it, or ties it and came first
+    @Query("SELECT u.id, u.firstname, u.lastname, (SELECT COALESCE(sum(g.stars), 0) FROM Game g WHERE g.user.id = u.id), (SELECT COALESCE(SUM(r.stars), 0) FROM Review r WHERE r.user.id = u.id AND NOT EXISTS (SELECT 1 FROM Review b WHERE b.user.id = r.user.id AND b.passageKey = r.passageKey AND b.version = r.version AND (b.stars > r.stars OR (b.stars = r.stars AND b.id < r.id)))) FROM User u ORDER BY ((SELECT COALESCE(sum(g.stars), 0) FROM Game g WHERE g.user.id = u.id) + (SELECT COALESCE(SUM(r.stars), 0) FROM Review r WHERE r.user.id = u.id AND NOT EXISTS (SELECT 1 FROM Review b WHERE b.user.id = r.user.id AND b.passageKey = r.passageKey AND b.version = r.version AND (b.stars > r.stars OR (b.stars = r.stars AND b.id < r.id))))) DESC")
     fun getLeaders(pageable: Pageable): List<List<Any>>
 
-    @Query("SELECT u.id, (SELECT COALESCE(sum(g.stars), 0) FROM Game g WHERE g.user.id = u.id), (SELECT COALESCE(SUM(r.stars), 0) FROM Review r WHERE r.user.id = u.id) FROM User u")
+    @Query("SELECT u.id, (SELECT COALESCE(sum(g.stars), 0) FROM Game g WHERE g.user.id = u.id), (SELECT COALESCE(SUM(r.stars), 0) FROM Review r WHERE r.user.id = u.id AND NOT EXISTS (SELECT 1 FROM Review b WHERE b.user.id = r.user.id AND b.passageKey = r.passageKey AND b.version = r.version AND (b.stars > r.stars OR (b.stars = r.stars AND b.id < r.id)))) FROM User u")
     fun getAllPlayers(): List<List<Any>>
 
 }
